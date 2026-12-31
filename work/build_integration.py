@@ -169,7 +169,7 @@ def main():
                         f'-f={inc / "Institute_Papyrus_Flags.flg"}'], cwd=scripts, check=True)
         compiled = (output / 'Scripts' / (name + '.pex')).read_bytes()
         assert compiled.startswith(bytes.fromhex('dec057fa03090200'))
-    print('Verified plugin, eleven animation clips and fourteen WAVs. Compiled both scripts.')
+    print('Verified plugin, sixteen animation clips and fourteen WAVs. Compiled both scripts.')
 
 
 if __name__ == '__main__':

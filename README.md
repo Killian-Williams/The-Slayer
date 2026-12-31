@@ -2,15 +2,19 @@
 
 ## Motion 668 locomotion checkpoint
 
-The private race uses Motion 668 for four forward runs, two forward diagonals and both sprints. Sideways and backward runs still use the stock animation set. The shared graph and vanilla actors are unchanged.
+The private race uses Motion 668 for all eight run directions and both sprint variants. The shared graph and vanilla actors are unchanged.
 
 | Slots | Cycle | Adaptation |
 | --- | --- | --- |
 | RunForward and Var1 through Var3 | 0.50 s | Same stride with separate diagnostic annotations |
 | RunForwardLeft and RunForwardRight | 0.50 s | Rotated stride with torso compensation and native travel |
+| RunLeft and RunRight | 0.77 and 0.90 s | Different lead feet and native lateral travel |
+| RunBackward, RunBackwardLeft and RunBackwardRight | 0.77 s | Retreat paths with forward-facing upper body |
 | SprintForward and SprintForwardVar1 | 0.63 s | Independent contact timing and native travel of 189.5 and 233.0 game units |
 
-The visual substitution trial produced a distinctive wide-arm run. The four normal forward clips were restored afterward. In the latest test the actor repeatedly reported IsSprinting=True during pursuit, returned to False at close range and completed three attacks. The graph variable confirms sprint activation. Neither SprintStart nor SprintStop produced a callback, and the active HKX variant remains unknown. The logger polls on the existing timer, so sampling intervals vary.
+The five new directional clips looped exactly after decoding. Maximum offline planted blade drift was below 0.14 game units per stance. In the directional trial the first eight requests produced two hit markers each. The ninth stopped after two player hits. The actor resumed attacking. The recording and run-state log cannot identify individual directional weights or confirm a sustained retreat.
+
+The visual substitution trial produced a distinctive wide-arm run. The four normal forward clips were restored afterward. In the sprint diagnostic test the actor repeatedly reported IsSprinting=True during pursuit, returned to False at close range and completed three attacks. The graph variable confirms sprint activation. Neither SprintStart nor SprintStop produced a callback, and the active HKX variant remains unknown. The logger polls on the existing timer, so sampling intervals vary.
 
 For a repeat test, record a fresh prototype closing a long gap in an open room. Compare the same actor's SPRINT sample, IsSprinting, HitFrame and AttackEnd entries in the HP866 user log. REGISTER entries only report subscriptions. Watch for planted blade drift when changing direction. The diagonal half-blend estimate is an offline approximation.
 
@@ -63,14 +67,15 @@ Run from the repository root. Choose a fresh destination outside the game direct
 python work/build_integration.py outputs outputs/CombatCheckpoint/Data
 ```
 
-The builder checks the plugin, eleven HKX clips and fourteen WAVs against the tested hashes, decodes every animation and compiles both scripts. PEX output can vary between builds. The builder does not install files or launch the game.
+The builder checks the plugin, sixteen HKX clips and fourteen WAVs against the tested hashes, decodes every animation and compiles both scripts. PEX output can vary between builds. The builder does not install files or launch the game.
 
 For a repeat test, use a disposable room and find the current ID with `help "Slayer Prototype" 4 NPC_`. Spawn one fresh prototype, record at least four attacks with sound, and quit without saving. Check SFX_BIND, AUDIO, HitFrame and CONTACT in the HP866 user log.
 
-The [locomotion builder](work/build668.py) runs the solvers in a temporary directory, preserves native travel and footstep annotations, and verifies all eight generated files. Numerical variation across environments may cause hash checks to fail. Use the tested versions above and keep the source inputs private.
+The [locomotion builder](work/build668.py) runs the solvers in a temporary directory, preserves native travel and footstep annotations, and verifies all thirteen generated files. Numerical variation across environments may cause hash checks to fail. Use the tested versions above and keep the source inputs private.
 
 ### History
 
+- [Forward and diagonal runs with sprint diagnostics](https://github.com/Killian-Williams/The-Slayer/commit/af2bd6adecc3a1e27ef3f775aebf2453d6776c98)
 - [Encounter, pain and death audio](https://github.com/Killian-Williams/The-Slayer/commit/73a195bec5a24c652003a1ed5a527631101c696a)
 - [Dual attacks and verified attack sounds](https://github.com/Killian-Williams/The-Slayer/commit/ab07f6bb34237bb08eb8df119f2fa30f4e22a203)
 - [Motion 866 and the original trial driver](https://github.com/Killian-Williams/The-Slayer/commit/87c2d8af5e96c31e09601c3b51c43dabbe61a8f3)

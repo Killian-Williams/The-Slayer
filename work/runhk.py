@@ -40,10 +40,10 @@ def encode(index):
  old=clip(index);p,l,g,v,r,e,end=st.unpack_from('<7I',old,228)
  d,f,t=unpack(index)
  frame=t['hkaDefaultAnimatedReferenceFrame']
- assert N in (16,20) and f[456]==3168 and t['hkaAnimationBinding']==frame+96+16*N
+ assert N in (16,20,24,28) and f[456]==3168 and t['hkaAnimationBinding']==frame+96+16*N
  assert st.unpack_from('<I',d,360)[0]==N and st.unpack_from('<f',d,324)[0]==np.float32(dur)
  tags=[d[f[k]:].split(bytes(1))[0] for k in (2056,2072)]
- assert tags==([b'FootLeft',b'FootRight'] if N==16 else [b'FootRight',b'FootLeft'])
+ assert tags==([b'FootLeft',b'FootRight'] if N in (16,24) else [b'FootRight',b'FootLeft'])
  a=bytearray(d[:3168])
  st.pack_into('<I',a,3152,len(payload))
  payload.extend(bytes(-len(payload)%16))
