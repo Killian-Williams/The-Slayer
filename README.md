@@ -1,42 +1,43 @@
 # The Slayer
 
-## Motion 866 in-game checkpoint
+## Dual attacks and original attack audio
 
-The Slayer Sweep Trial plays a grounded, rotating two-blade attack on Fallout 4's feral ghoul skeleton. This repository contains development source. Game data, compiled plugins, footage, logs and extracted assets remain local.
+The private prototype alternates the Motion 866 sweep with Motion 3 Double Rush. Both use the feral ghoul graph and native hit handling. This checkpoint also stages the Motion 6 forward walk. The repository contains development source only. Extracted assets, compiled files, saves, logs and recordings stay local.
 
-The [earlier checkpoint](CHECKPOINT.md) describes preparation of the mesh and offline retarget. The current checkpoint adds the [HKX encoder](work/hk866.py), [plugin builder](work/build866.py) and [Papyrus driver](scripts/HPProbe866.psc).
+### What the playtest established
 
-### Test configuration
+The 23.7-second recording included three Double Rush sequences and two sweeps. Audio comparison matched all five variants. The HP866 log showed both sound properties resolved and separate playback IDs for the attacks.
 
-| Local ID | Role |
-| --- | --- |
-| 0800 | Private-race baseline |
-| 0804 | Private race with its own animation path first and the native path second |
-| 0805 | Original-race comparison actor |
-| 0808 | Slayer Sweep Trial, the only base actor that enables scripted requests |
-| 0809 | IDLE dispatching meleeStart_3 through the feral ghoul root graph |
+| Attack | Private slot | Graph event | Sound descriptor | Matched variants |
+| --- | --- | --- | --- | --- |
+| Sweep | Attack3.hkx | meleeStart_3 | 080B | 47, 49 |
+| Double Rush | Attack1.hkx | meleeStart_1 | 080C | 15, 44, 45 |
 
-The trial keeps the native attack-data source. The driver checks the combat target, distance, detection, facing and readiness. It tries PlayIdle first and switches methods if no hit marker arrives before the result check. It does not apply scripted damage. The diagnostic driver has a 12-request cap per fresh actor and a bounded sampling timer.
+The [Papyrus driver](scripts/HPProbe866.psc) enables scripted requests for local IDs 0800 and 0808. The race control 0805 remains excluded. Requests are capped at 12 and gated by combat state, range, facing, detection and readiness. The hit probe observes contact and health. It does not inflict damage.
 
-### Recorded results
+The plugin binds SweepDescriptor and RushDescriptor directly to SNDR records in the two actors' VMAD properties. The old SOUN markers at 080D and 080E returned None when cast to Sound. The driver now retries descriptor lookup if necessary. It requests one sound per sequence, including both swings in each Double Rush sample.
 
-| Clip | PlayIdle accepted | PlayAnimation accepted | AttackEnd | weaponSwing | HitFrame |
-| --- | --- | --- | --- | --- | --- |
-| Native double swipe | 11/11 | Unused | 11 | 22 | 22 |
-| Motion 866 | 6/6 | 0/1 | 6 | 12 | 12 |
+The walk passed offline loop and contact checks. Footstep events alone do not identify the clip playing in game. Confirm forward walking separately. A hit event alone does not establish damage.
 
-The third-person recording shows the crouch, sweep and recovery around 24–26 seconds. The first result check reported zero markers before two delayed callbacks arrived. Count the event stream separately from the per-request summary. The fallback failed once. Hit markers alone do not establish health damage, and the test used god mode.
+### Rebuild the private update
 
-### Rebuild the checkpoint locally
+Use Windows, Python 3.12, NumPy, SciPy, the tested PC game archives and the Creation Kit Papyrus compiler with its base sources. Check the game path in work/fo.py. The builder requires these local inputs under the first argument.
 
-Use Windows, Python 3.12, NumPy and SciPy. Check the game directory in work/fo.py. The readers depend on the tested PC archive layout and the encoder checks the original Attack3 hash. Run from the repository root with an existing local SlayerJoints skin plugin and the retargeted Attack866.json. The destination must be new.
+- SlayerJoints/Data/HorrorPrototype.esp and the matching private mesh and material installation
+- SlayerAttack/Attack866.json, DoubleRush/Attack3.json and SlayerWalk/WalkForward.json containing retargeted transforms
+- SlayerAudio/Data/Sound/FX/HorrorPrototype/Slayer with the five prepared mono WAVs named in [the integration builder](work/build_integration.py)
+
+Run from the repository root. Choose a fresh destination outside the game directory.
 
 ```powershell
-python work/build866.py outputs/SlayerJoints/Data/HorrorPrototype.esp outputs/SlayerAttack/Attack866.json outputs/Checkpoint866
+python work/build_integration.py outputs outputs/CombatCheckpoint/Data
 ```
 
-The builder stages HorrorPrototype.esp and Meshes/Actors/HorrorPrototype/Animations/Attack3.hkx. It verifies both against the recorded SHA-256 digests, decodes the 41 samples on 65 tracks and checks joint error. The tested rebuild matched both installed binaries byte for byte. The maximum joint-position error after compression was 0.096 game units.
+The builder checks the plugin, three HKX clips and five WAVs against the tested hashes, decodes every animation and compiles the script. PEX output can vary between builds. The builder does not install files or launch the game.
 
-Change into the scripts directory first so the compiler does not interpret the folder as a namespace. Compile HPProbe866.psc with the Fallout 4 Creation Kit Papyrus compiler, the base script sources and Institute_Papyrus_Flags.flg. Place the resulting HPProbe866.pex under Scripts in the staging directory. The installed PEX matched the trial binary. Recompilation can change compiler metadata. The existing private mesh, materials and textures are required separately. These tools do not install the trial.
+For a repeat test, use a disposable room and find the current ID with `help "Slayer Prototype" 4 NPC_`. Spawn one fresh prototype, record at least four attacks with sound, and quit without saving. Check SFX_BIND, AUDIO, HitFrame and CONTACT in the HP866 user log.
 
-For a repeat test, use a clean disposable room and find the current form ID with `help "Slayer Sweep Trial" 4 NPC_`. Spawn one trial actor, record the approach and recovery, and quit without saving. With Papyrus logging enabled, review the HP866 user log for REQUEST, RETURN, HitFrame and AttackEnd.
+### History
+
+- [Motion 866 and the original trial driver](https://github.com/Killian-Williams/The-Slayer/commit/87c2d8af5e96c31e09601c3b51c43dabbe61a8f3)
+- [Mesh preparation and offline retargeting](CHECKPOINT.md)

@@ -12,6 +12,73 @@ int requestHits = 0
 bool awaitingResult = false
 bool useIdle = true
 Idle sweepIdle
+Idle rushIdle
+Sound Property SweepDescriptor Auto Const
+Sound Property RushDescriptor Auto Const
+Sound rushSound
+Sound sweepSound
+bool rushTurn = false
+bool cuePending = false
+bool rushUseIdle = true
+
+Actor playerProbe
+ActorValue healthProbe
+float previousHP
+bool sampling = false
+
+Function StartDamageProbe()
+    if sampling || !testActor
+        return
+    endif
+    playerProbe = Game.GetPlayer()
+    healthProbe = Game.GetFormFromFile(0x000002D4, "Fallout4.esm") as ActorValue
+    if !playerProbe || !healthProbe
+        Note("TASK9 missing health or player")
+        return
+    endif
+    sampling = true
+    previousHP = playerProbe.GetValue(healthProbe)
+    RegisterForHitEvent(playerProbe)
+    RegisterForHitEvent(Self, playerProbe)
+    Note("TASK9 armed playerHP=" + previousHP + " actorHP=" + GetValue(healthProbe))
+    StartTimer(0.05, 909)
+EndFunction
+
+Function EndDamageProbe()
+    if sampling
+        sampling = false
+        CancelTimer(909)
+        UnregisterForAllHitEvents()
+        Note("TASK9 stopped playerHP=" + playerProbe.GetValue(healthProbe))
+    endif
+EndFunction
+
+Function HealthPoint(string labelText)
+    if sampling
+        float hpNow = playerProbe.GetValue(healthProbe)
+        Note("SNAP " + labelText + " attempt=" + attempts + " playerHP=" + hpNow + " actorHP=" + GetValue(healthProbe) + " range=" + GetDistance(playerProbe) + " angle=" + GetHeadingAngle(playerProbe))
+    endif
+EndFunction
+
+Event OnHit(ObjectReference akTarget, ObjectReference akAggressor, Form akSource, Projectile akProjectile, bool abPowerAttack, bool abSneakAttack, bool abBashAttack, bool abHitBlocked, string asMaterialName)
+    if !sampling
+        return
+    endif
+    string directionText = "OTHER"
+    if akTarget == playerProbe
+        RegisterForHitEvent(playerProbe)
+        if akAggressor == Self
+            directionText = "SWEEP"
+            if rushTurn
+                directionText = "DOUBLE_RUSH"
+            endif
+        endif
+    elseif akTarget == Self
+        RegisterForHitEvent(Self, playerProbe)
+        directionText = "COUNTER"
+    endif
+    Note("CONTACT " + directionText + " attempt=" + attempts + " playerHP=" + playerProbe.GetValue(healthProbe) + " actorHP=" + GetValue(healthProbe) + " blocked=" + abHitBlocked + " bash=" + abBashAttack + " source=" + akSource + " aggressor=" + akAggressor)
+EndEvent
 
 Function TrySweep()
     float stamp = Utility.GetCurrentRealTime()
@@ -21,9 +88,14 @@ Function TrySweep()
     if awaitingResult
         Note("RESULT attempt=" + attempts + " markers=" + requestHits)
         if requestHits == 0
-            useIdle = !useIdle
+            if rushTurn
+                rushUseIdle = !rushUseIdle
+            else
+                useIdle = !useIdle
+            endif
         endif
         awaitingResult = false
+        cuePending = false
     endif
     if attempts >= 12 || GetCombatState() != 1 || IsInKillMove() || IsUnconscious()
         return
@@ -44,15 +116,26 @@ Function TrySweep()
         return
     endif
     attempts += 1
+    rushTurn = attempts % 2 == 0
+    cuePending = true
+    Idle nextIdle = sweepIdle
+    bool viaIdle = useIdle
+    string nextEvent = "meleeStart_3"
+    if rushTurn
+        nextIdle = rushIdle
+        viaIdle = rushUseIdle
+        nextEvent = "meleeStart_1"
+    endif
     requestHits = 0
     awaitingResult = true
     nextRequest = Utility.GetCurrentRealTime() + 3.3
     bool accepted = false
-    Note("REQUEST attempt=" + attempts + " useIdle=" + useIdle + " range=" + reach + " heading=" + heading)
-    if useIdle && sweepIdle != None
-        accepted = PlayIdle(sweepIdle)
+    HealthPoint("BEFORE")
+    Note("REQUEST attempt=" + attempts + " event=" + nextEvent + " useIdle=" + viaIdle + " range=" + reach + " heading=" + heading)
+    if viaIdle && nextIdle != None
+        accepted = PlayIdle(nextIdle)
     else
-        accepted = PlayAnimation("meleeStart_3")
+        accepted = PlayAnimation(nextEvent)
     endif
     Note("RETURN attempt=" + attempts + " accepted=" + accepted)
 EndFunction
@@ -80,7 +163,11 @@ Function Arm()
         Watch("attackStop")
         Watch("startAnimationDriven")
         Watch("startAllowRotation")
-        Watch("SoundPlay.NPCFeralGhoulAttackDoubleSwipe")
+        Watch("meleeStart_1")
+        Watch("HP_RushCue")
+        Watch("HP_SweepCue")
+        Watch("FootLeft")
+        Watch("FootRight")
     endif
 EndFunction
 
@@ -89,10 +176,25 @@ Function BeginProbe()
         running = true
         ticks = 0
         Form trialBase = Game.GetFormFromFile(0x00000808, "HorrorPrototype.esp")
-        testActor = trialBase != None && GetBaseObject() == trialBase
+        Form prototype = Game.GetFormFromFile(0x00000800, "HorrorPrototype.esp")
+        testActor = (trialBase != None && GetBaseObject() == trialBase) || (prototype != None && GetBaseObject() == prototype)
         if testActor
             sweepIdle = Game.GetFormFromFile(0x00000809, "HorrorPrototype.esp") as Idle
+            rushIdle = Game.GetFormFromFile(0x0000080A, "HorrorPrototype.esp") as Idle
+            sweepSound = SweepDescriptor
+            rushSound = RushDescriptor
+            Note("SFX_BIND sweep=" + sweepSound + " rush=" + rushSound)
+            if !sweepSound
+                sweepSound = Game.GetFormFromFile(0x0000080B, "HorrorPrototype.esp") as Sound
+                Note("SFX_FALLBACK sweep=" + sweepSound)
+            endif
+            if !rushSound
+                rushSound = Game.GetFormFromFile(0x0000080C, "HorrorPrototype.esp") as Sound
+                Note("SFX_FALLBACK rush=" + rushSound)
+            endif
+            Note("INTEGRATION rush=" + rushIdle + " sweepSound=" + sweepSound + " rushSound=" + rushSound)
             nextRequest = Utility.GetCurrentRealTime() + 2.0
+            StartDamageProbe()
             Note("DRIVER enabled idle=" + sweepIdle)
         endif
         StartTimer(0.1,866)
@@ -123,6 +225,22 @@ Event OnCombatStateChanged(Actor akTarget, int aeCombatState)
 EndEvent
 
 Event OnTimer(int aiTimerID)
+    if aiTimerID == 909
+        if sampling && running && Is3DLoaded() && !IsDead()
+            float hpSample = playerProbe.GetValue(healthProbe)
+            float prior = previousHP
+            previousHP = hpSample
+            if hpSample != prior
+                Note("HPCHANGE attempt=" + attempts + " before=" + prior + " after=" + hpSample + " loss=" + (prior - hpSample))
+            endif
+            if sampling
+                StartTimer(0.05,909)
+            endif
+        else
+            EndDamageProbe()
+        endif
+        return
+    endif
     if aiTimerID == 866 && running && Is3DLoaded() && !IsDead()
         bool active = GetAnimationVariableBool("IsAttacking")
         if active != lastAttack || ticks % 5 == 0
@@ -151,6 +269,19 @@ EndEvent
 Event OnAnimationEvent(ObjectReference akSource, string asEventName)
     if akSource == Self
         if testActor
+            if cuePending && awaitingResult && running && (asEventName == "preHitFrame" || (rushTurn && (asEventName == "startAllowRotation" || asEventName == "HP_RushCue")))
+                cuePending = false
+                Sound effectToPlay = sweepSound
+                if rushTurn
+                    effectToPlay = rushSound
+                endif
+                if effectToPlay
+                    int instanceID = effectToPlay.Play(Self)
+                    Note("AUDIO attempt=" + attempts + " rush=" + rushTurn + " instance=" + instanceID + " cue=" + asEventName + " sound=" + effectToPlay)
+                else
+                    Note("SFX_MISSING attempt=" + attempts + " rush=" + rushTurn)
+                endif
+            endif
             if asEventName == "HitFrame" && awaitingResult
                 requestHits += 1
             endif
@@ -162,6 +293,9 @@ Event OnAnimationEvent(ObjectReference akSource, string asEventName)
             endif
         endif
         Note("EVENT " + asEventName)
+        if asEventName == "HitFrame" || asEventName == "AttackEnd"
+            HealthPoint(asEventName)
+        endif
     endif
 EndEvent
 
@@ -174,10 +308,12 @@ Event OnUnload()
     running = false
     armed = false
     CancelTimer(866)
+    EndDamageProbe()
 EndEvent
 
 Event OnDeath(Actor akKiller)
     running = false
     CancelTimer(866)
+    EndDamageProbe()
     Note("DEATH")
 EndEvent

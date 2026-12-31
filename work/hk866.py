@@ -1,4 +1,4 @@
-"""Encode the tested 41-frame sweep using the local PC Attack3 container."""
+"""Encode the sweep, Double Rush and forward walk using local PC containers."""
 import hashlib
 import struct as st
 import numpy as np
@@ -15,7 +15,9 @@ def encode(src):
     assert src['names']==names and tuple(src['parents'])==parents
     tr=np.array(src['translations']);Q=np.array(src['xyzw'])
     N=len(tr);dur=(N-1)/30
-    assert N==41 and np.isfinite(tr).all() and np.allclose(np.linalg.norm(Q,axis=-1),1)
+    motion = src.get('source', 866)
+    assert N == {866: 41, 3: 52, 6: 37}[motion]
+    assert np.isfinite(tr).all() and np.allclose(np.linalg.norm(Q,axis=-1),1)
     masks=bytearray();body=bytearray()
     def pad():body.extend(bytes(-len(body)%4))
     def header():
@@ -41,25 +43,48 @@ def encode(src):
         elif rotmask:body.extend(quat(q[0]))
         pad()
     payload=masks+body
-    # All offsets below belong to one exact game archive entry.
-    old=clip(830)
-    assert hashlib.sha256(old).hexdigest() == '05410b9aeb3f1513dc042e4dcd0cdfbf908d408d68a58a74eaf931df654edb4f'
-    p,l,g,v,r,e,end=st.unpack_from('<7I',old,228)
-    d,f,t=unpack(830)
-    assert f[456]==3424 and t['hkaDefaultAnimatedReferenceFrame']==15600 and not any(d[15696:16288])
-    a=bytearray(d[:3424]);st.pack_into('<f',a,324,dur);st.pack_into('<I',a,360,N)
-    st.pack_into('<I',a,3408,len(payload))
+    # Use the double-swipe template for both attacks to retain two hit events.
+    if motion == 6:
+        entry, start, frame, binding = 907, 3168, 12304, 13168
+        expected = 'd2ba2ff4faeb106410ff2b406b29dc22c2d45da2721ae853636bf84e1f33f7b5'
+        times = [event['time'] for event in src['contacts']]
+        assert len(times) == 2
+    else:
+        entry, start, frame, binding = 830, 3424, 15600, 16288
+        expected = '05410b9aeb3f1513dc042e4dcd0cdfbf908d408d68a58a74eaf931df654edb4f'
+        hits = [x['Time'] for x in src['events'] if x['Code'] == 100]
+        if motion == 3:
+            times = [.00001, .00001, .24, hits[0], 13/30, hits[2], 29/30, 1.46]
+        else:
+            times = [.00001, .00001, .32, .407, hits[0], .49, hits[1], 1.14]
+    old = clip(entry)
+    assert hashlib.sha256(old).hexdigest() == expected
+    p,l,g,v,r,e,end = st.unpack_from('<7I',old,228)
+    d,f,t = unpack(entry)
+    assert f[456] == start and t['hkaDefaultAnimatedReferenceFrame'] == frame
+    assert t['hkaAnimationBinding'] == binding
+    a = bytearray(d[:start])
+    st.pack_into('<f', a, 324, dur)
+    st.pack_into('<I', a, 360, N)
+    st.pack_into('<I', a, start-16, len(payload))
     payload.extend(bytes(-len(payload)%16))
     st.pack_into('<II',a,464,len(payload),len(payload)|0x80000000)
-    events=[x['Time'] for x in src['events'] if x['Code']==100]
-    for j,value in enumerate([.00001,.00001,.32,.407,events[0],.49,events[1],1.14]):st.pack_into('<f',a,2048+16*j,value)
-    # Resize the reference frames and relocate section pointers and fixups.
-    a.extend(payload);delta=len(a)-15600
-    a.extend(d[15600:15696]);st.pack_into('<f',a,15600+delta+64,dur);st.pack_into('<II',a,15600+delta+80,N,N|0x80000000)
-    a.extend(bytes(16*N));a.extend(d[16288:])
-    move=lambda x:x+(delta if x>=15600 else 0)+(64 if x>=16288 else 0)
-    shift=len(a)-l
-    assert shift==delta+64
+    for j, value in enumerate(times):
+        st.pack_into('<f', a, 2048+16*j, value)
+    a.extend(payload)
+    delta = len(a) - frame
+    a.extend(d[frame:frame+96])
+    st.pack_into('<f', a, frame+delta+64, dur)
+    st.pack_into('<II', a, frame+delta+80, N, N|0x80000000)
+    travel = np.zeros((N, 3)) if motion == 866 else np.asarray(src['reference_motion'])
+    assert travel.shape == (N, 3) and np.isfinite(travel).all()
+    a.extend(np.c_[travel, np.zeros(N)].astype('<f4').tobytes())
+    resize = 16 * N - (binding - frame - 96)
+    a.extend(d[binding:])
+    def move(x):
+        return x + (delta if x >= frame else 0) + (resize if x >= binding else 0)
+    shift = len(a) - l
+    assert shift == delta + resize
     buf=bytearray(old[:p])+a+old[p+l:]
     st.pack_into('<6I',buf,232,*[n+shift for n in [l,g,v,r,e,end]])
     for start,stop,size,inds in [(l,g,8,[0,4]),(g,v,12,[0,8]),(v,r,12,[0])]:
