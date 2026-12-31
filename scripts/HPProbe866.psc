@@ -4,6 +4,7 @@ int ticks = 0
 bool running = false
 bool armed = false
 bool lastAttack = false
+bool lastSprintSample = false
 
 bool testActor = false
 int attempts = 0
@@ -168,6 +169,17 @@ Function Arm()
         Watch("HP_SweepCue")
         Watch("FootLeft")
         Watch("FootRight")
+        Watch("HP668_Run0")
+        Watch("HP668_Run1")
+        Watch("HP668_Run2")
+        Watch("HP668_Run3")
+        Watch("_test")
+        Watch("Run1TransitionInEvent")
+        Watch("Run2TransitionInEvent")
+        Watch("Run3TransitionInEvent")
+        Watch("Run4TransitionInEvent")
+        Watch("SprintStart")
+        Watch("SprintStop")
     endif
 EndFunction
 
@@ -243,6 +255,11 @@ Event OnTimer(int aiTimerID)
     endif
     if aiTimerID == 866 && running && Is3DLoaded() && !IsDead()
         bool active = GetAnimationVariableBool("IsAttacking")
+        bool sprintSample = GetAnimationVariableBool("IsSprinting")
+        if ticks == 0 || sprintSample != lastSprintSample
+            Note("SPRINT sample tick=" + ticks + " IsSprinting=" + sprintSample)
+        endif
+        lastSprintSample = sprintSample
         if active != lastAttack || ticks % 5 == 0
             Actor pcRef = Game.GetPlayer()
             Actor focusRef = GetCombatTarget()
@@ -251,6 +268,7 @@ Event OnTimer(int aiTimerID)
             statusLine += " distance=" + GetDistance(pcRef) + " playerSneaking=" + pcRef.IsSneaking()
             statusLine += " ready=" + GetAnimationVariableBool("IsAttackReady") + " enableMod=" + GetAnimationVariableBool("bEnableAttackMod")
             statusLine += " graphCombat=" + GetAnimationVariableBool("bInCombat") + " IsAttacking=" + active
+            statusLine += " IsSprinting=" + sprintSample
             Note(statusLine)
         endif
         if testActor && ticks % 2 == 0
@@ -293,6 +311,9 @@ Event OnAnimationEvent(ObjectReference akSource, string asEventName)
             endif
         endif
         Note("EVENT " + asEventName)
+        if (asEventName == "SprintStart" || asEventName == "SprintStop") && Is3DLoaded()
+            Note("SPRINT signal=" + asEventName + " IsSprinting=" + GetAnimationVariableBool("IsSprinting"))
+        endif
         if asEventName == "HitFrame" || asEventName == "AttackEnd"
             HealthPoint(asEventName)
         endif

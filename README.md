@@ -1,5 +1,19 @@
 # The Slayer
 
+## Motion 668 locomotion checkpoint
+
+The private race uses Motion 668 for four forward runs, two forward diagonals and both sprints. Sideways and backward runs still use the stock animation set. The shared graph and vanilla actors are unchanged.
+
+| Slots | Cycle | Adaptation |
+| --- | --- | --- |
+| RunForward and Var1 through Var3 | 0.50 s | Same stride with separate diagnostic annotations |
+| RunForwardLeft and RunForwardRight | 0.50 s | Rotated stride with torso compensation and native travel |
+| SprintForward and SprintForwardVar1 | 0.63 s | Independent contact timing and native travel of 189.5 and 233.0 game units |
+
+The visual substitution trial produced a distinctive wide-arm run. The four normal forward clips were restored afterward. In the latest test the actor repeatedly reported IsSprinting=True during pursuit, returned to False at close range and completed three attacks. The graph variable confirms sprint activation. Neither SprintStart nor SprintStop produced a callback, and the active HKX variant remains unknown. The logger polls on the existing timer, so sampling intervals vary.
+
+For a repeat test, record a fresh prototype closing a long gap in an open room. Compare the same actor's SPRINT sample, IsSprinting, HitFrame and AttackEnd entries in the HP866 user log. REGISTER entries only report subscriptions. Watch for planted blade drift when changing direction. The diagonal half-blend estimate is an offline approximation.
+
 ## Combat audio and vocal reactions
 
 [HPVoice](scripts/HPVoice.psc) runs on the two private actors alongside the attack driver. It plays one of two encounter growls, four pain cries or three death calls. The control actor keeps its earlier configuration.
@@ -35,8 +49,10 @@ The walk passed offline loop and contact checks. Footstep events alone do not id
 
 ### Rebuild the private update
 
-Use Windows, Python 3.12, NumPy, SciPy, the tested PC game archives and the Creation Kit Papyrus compiler with its base sources. Check the game path in work/fo.py. The builder requires these local inputs under the first argument.
+Use Windows, Python 3.12, NumPy 2.1.1, SciPy 1.14.1, PyTorch 2.14.1+cpu, the tested PC game archives and the Creation Kit Papyrus compiler with its base sources. Check the game path in work/fo.py. The builder requires these local inputs under the first argument.
 
+- SlayerSource/rig2.json, SlayerSource/motions/2.json and SlayerSource/motions/668.json from the private extraction
+- SlayerSource/fit_mesh.json and SlayerSource/joint.json from the mesh preparation workspace
 - SlayerJoints/Data/HorrorPrototype.esp and the matching private mesh and material installation
 - SlayerAttack/Attack866.json, DoubleRush/Attack3.json and SlayerWalk/WalkForward.json containing retargeted transforms
 - SlayerAudio/Data/Sound/FX/HorrorPrototype/Slayer with the fourteen prepared mono WAVs named in [the integration builder](work/build_integration.py)
@@ -47,12 +63,15 @@ Run from the repository root. Choose a fresh destination outside the game direct
 python work/build_integration.py outputs outputs/CombatCheckpoint/Data
 ```
 
-The builder checks the plugin, three HKX clips and fourteen WAVs against the tested hashes, decodes every animation and compiles both scripts. PEX output can vary between builds. The builder does not install files or launch the game.
+The builder checks the plugin, eleven HKX clips and fourteen WAVs against the tested hashes, decodes every animation and compiles both scripts. PEX output can vary between builds. The builder does not install files or launch the game.
 
 For a repeat test, use a disposable room and find the current ID with `help "Slayer Prototype" 4 NPC_`. Spawn one fresh prototype, record at least four attacks with sound, and quit without saving. Check SFX_BIND, AUDIO, HitFrame and CONTACT in the HP866 user log.
 
+The [locomotion builder](work/build668.py) runs the solvers in a temporary directory, preserves native travel and footstep annotations, and verifies all eight generated files. Numerical variation across environments may cause hash checks to fail. Use the tested versions above and keep the source inputs private.
+
 ### History
 
+- [Encounter, pain and death audio](https://github.com/Killian-Williams/The-Slayer/commit/73a195bec5a24c652003a1ed5a527631101c696a)
 - [Dual attacks and verified attack sounds](https://github.com/Killian-Williams/The-Slayer/commit/ab07f6bb34237bb08eb8df119f2fa30f4e22a203)
 - [Motion 866 and the original trial driver](https://github.com/Killian-Williams/The-Slayer/commit/87c2d8af5e96c31e09601c3b51c43dabbe61a8f3)
 - [Mesh preparation and offline retargeting](CHECKPOINT.md)

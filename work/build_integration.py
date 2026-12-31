@@ -7,6 +7,7 @@ from pathlib import Path
 
 import build866 as base
 import hk866
+import build668
 from fo import fields, master, records, root
 
 PLUGIN = '0c07f512747da0c28b9716575c593ac33ca26e9a4b485c015c25d735b70a6015'
@@ -158,6 +159,7 @@ def main():
         dest = folder / (name + '.hkx')
         dest.write_bytes(clip)
         hk866.test(dest, motion)
+    build668.build(args.inputs.resolve(), folder)
     scripts = Path(__file__).resolve().parents[1] / 'scripts'
     inc = root / 'Data/Scripts/Source/Base'
     (output / 'Scripts').mkdir()
@@ -167,7 +169,7 @@ def main():
                         f'-f={inc / "Institute_Papyrus_Flags.flg"}'], cwd=scripts, check=True)
         compiled = (output / 'Scripts' / (name + '.pex')).read_bytes()
         assert compiled.startswith(bytes.fromhex('dec057fa03090200'))
-    print('Verified plugin, three animation clips and fourteen WAVs. Compiled both scripts.')
+    print('Verified plugin, eleven animation clips and fourteen WAVs. Compiled both scripts.')
 
 
 if __name__ == '__main__':
