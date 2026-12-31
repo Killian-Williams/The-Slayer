@@ -1,5 +1,19 @@
 # The Slayer
 
+## Combat audio and vocal reactions
+
+[HPVoice](scripts/HPVoice.psc) runs on the two private actors alongside the attack driver. It plays one of two encounter growls, four pain cries or three death calls. The control actor keeps its earlier configuration.
+
+| Trigger | Descriptor | Source sound IDs | Trial evidence |
+| --- | --- | --- | --- |
+| Combat entry | 080F | 36, 38 | 38 at 45.86 s |
+| Health loss after a hit | 0810 | 25, 28, 29, 30 | 30 at 13.21 s, 28 at 17.49 s, 29 at 69.49 s |
+| Dying or death | 0811 | 129, 130, 131 | 131 at 40.51 s, 130 at 69.99 s |
+
+The assignments follow the source motion dependencies. The encounter growls come from a rising motion. The final trial confirmed all three categories by audio comparison and event logging. It did not exercise every variant. The script limits encounter calls to once per 15 seconds and pain cries to once per 1.6 seconds. Death stops the current voice and plays once. Native death physics remain active.
+
+To test reactions, start recording before spawning a fresh actor. Allow two attacks, land two nonlethal hits two seconds apart, then finish the encounter. Listen through the collapse and check HPVoice entries in the HP866 log.
+
 ## Dual attacks and original attack audio
 
 The private prototype alternates the Motion 866 sweep with Motion 3 Double Rush. Both use the feral ghoul graph and native hit handling. This checkpoint also stages the Motion 6 forward walk. The repository contains development source only. Extracted assets, compiled files, saves, logs and recordings stay local.
@@ -25,7 +39,7 @@ Use Windows, Python 3.12, NumPy, SciPy, the tested PC game archives and the Crea
 
 - SlayerJoints/Data/HorrorPrototype.esp and the matching private mesh and material installation
 - SlayerAttack/Attack866.json, DoubleRush/Attack3.json and SlayerWalk/WalkForward.json containing retargeted transforms
-- SlayerAudio/Data/Sound/FX/HorrorPrototype/Slayer with the five prepared mono WAVs named in [the integration builder](work/build_integration.py)
+- SlayerAudio/Data/Sound/FX/HorrorPrototype/Slayer with the fourteen prepared mono WAVs named in [the integration builder](work/build_integration.py)
 
 Run from the repository root. Choose a fresh destination outside the game directory.
 
@@ -33,11 +47,12 @@ Run from the repository root. Choose a fresh destination outside the game direct
 python work/build_integration.py outputs outputs/CombatCheckpoint/Data
 ```
 
-The builder checks the plugin, three HKX clips and five WAVs against the tested hashes, decodes every animation and compiles the script. PEX output can vary between builds. The builder does not install files or launch the game.
+The builder checks the plugin, three HKX clips and fourteen WAVs against the tested hashes, decodes every animation and compiles both scripts. PEX output can vary between builds. The builder does not install files or launch the game.
 
 For a repeat test, use a disposable room and find the current ID with `help "Slayer Prototype" 4 NPC_`. Spawn one fresh prototype, record at least four attacks with sound, and quit without saving. Check SFX_BIND, AUDIO, HitFrame and CONTACT in the HP866 user log.
 
 ### History
 
+- [Dual attacks and verified attack sounds](https://github.com/Killian-Williams/The-Slayer/commit/ab07f6bb34237bb08eb8df119f2fa30f4e22a203)
 - [Motion 866 and the original trial driver](https://github.com/Killian-Williams/The-Slayer/commit/87c2d8af5e96c31e09601c3b51c43dabbe61a8f3)
 - [Mesh preparation and offline retargeting](CHECKPOINT.md)

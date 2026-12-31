@@ -9,7 +9,7 @@ import build866 as base
 import hk866
 from fo import fields, master, records, root
 
-PLUGIN = '90d1bef205fe372624a9e8600fd78dadb479e26b9a59083a0b4ae9916288299e'
+PLUGIN = '0c07f512747da0c28b9716575c593ac33ca26e9a4b485c015c25d735b70a6015'
 ANIMATIONS = {
     'Attack3': ('SlayerAttack/Attack866.json', b'HP_SweepCue',
                 'cc28a505997ca2996d1815eafaaf25b4a30b1ba5818e41147688d43d4876011a'),
@@ -24,6 +24,31 @@ SOUNDS = {
     'DoubleRush': {15: 'efd9996ce6b4d7b58794e28c54aabb7cf5bc5576675bf0240e1173fd7e5aca9e',
                    44: 'f75ce515a42322644254de06ba3df1ea5b75c4032e539e80607fbe719be68a78',
                    45: 'd67502ea3489623c110a1a0cb32760e901bd15fbdef7fe847c35917feb44ae25'},
+    'SustainedGrowl': {
+        36: 'c090c07fec71b3df3beb11a9245574353ad71b62cd09e87497164a5e8a54ec38',
+        38: '49a4e60d69713a770a2bda697252742c1f6cf7a1e8973efbe7dfb9ae949b22db',
+    },
+    'Cry': {
+        25: '2a4d9c3b54489b9f81548ea8c9f6c0500e4a3873262ac33a36f4c2d8503ba969',
+        28: '0a6d7600ad93c50a9df1e82a5c59b0ccdb114f0e1871494d9d0bf93755ca106a',
+        29: '76c45cd54a3e6c61c25fd0768ec8c1d5595b26d16b3777cabd54ac3f180aa8ce',
+        30: '1e44427fd6b30d2cb293f905ff4108a3ec512b3df3d967d1850fe058350fd61b',
+    },
+    'Growl': {
+        129: 'f6081c71983a5ac3c6979baa431efb84e88f4218e64c1b4acde8160b7a4b480e',
+        130: '544df9fc50f3f503de5fde5ae98ad1cbcb2cfbb777334832a440285bcc9867f6',
+        131: 'be968cf636cfe7805d1827882bfd3c059123a3194adbca13d4be82f79d644ed9',
+    },
+}
+
+
+# Preserve both sound marker IDs from the earlier attack test.
+BINDINGS = {
+    'Sweep': ('SweepDescriptor', 0x100080B),
+    'DoubleRush': ('RushDescriptor', 0x100080C),
+    'SustainedGrowl': ('EncounterVoice', 0x100080F),
+    'Cry': ('PainVoice', 0x1000810),
+    'Growl': ('DeathVoice', 0x1000811),
 }
 
 
@@ -35,11 +60,18 @@ def group(tag, bodies):
 def bind_sounds(vmad):
     # VMAD v6, object format 2. Sound properties reference SNDR directly.
     assert vmad.endswith(base.SCRIPT + bytes(3))
-    result = vmad[:-2] + struct.pack('<H', 2)
-    for name, form in [(b'SweepDescriptor', 0x100080B), (b'RushDescriptor', 0x100080C)]:
-        result += struct.pack('<H', len(name)) + name
-        result += struct.pack('<BBHhI', 1, 1, 0, -1, form)
-    return result
+    def properties(entries):
+        block = struct.pack('<H', len(entries))
+        for name, form in entries:
+            block += struct.pack('<H', len(name)) + name.encode('ascii')
+            block += struct.pack('<BBHhI', 1, 1, 0, -1, form)
+        return block
+
+    attacks = [BINDINGS[k] for k in ('Sweep', 'DoubleRush')]
+    reactions = [BINDINGS[k] for k in ('SustainedGrowl', 'Cry', 'Growl')]
+    reactions.append(('VoiceHealth', 0x2D4))
+    result = vmad[:4] + struct.pack('<H', 2) + vmad[6:-2] + properties(attacks)
+    return result + struct.pack('<H7sB', 7, b'HPVoice', 0) + properties(reactions)
 
 
 def build_plugin(source, output):
@@ -47,7 +79,7 @@ def build_plugin(source, output):
     base.check(raw, base.PLUGIN)
     pos = 24 + struct.unpack_from('<I', raw, 4)[0]
     header = bytearray(raw[:pos])
-    struct.pack_into('<II', header, 34, 23, 0x80F)
+    struct.pack_into('<II', header, 34, 26, 0x812)
     groups = {}
     while pos < len(raw):
         tag, size, kind = struct.unpack_from('<4sI4s', raw, pos)
@@ -73,8 +105,9 @@ def build_plugin(source, output):
 
     template = next(list(fields(b)) for i, _, b in records(master, [b'SNDR']) if i == 0xD3994)
     descriptors, markers = [], []
-    for j, (attack, variants) in enumerate(SOUNDS.items()):
-        name = ('HP_SLY_' + attack).encode()
+    for attack, variants in SOUNDS.items():
+        prop, form = BINDINGS[attack]
+        name = ('HP_SLY_' + (attack if prop.endswith("Descriptor") else prop)).encode()
         paths = []
         for index, digest in variants.items():
             path = Path('Sound/FX/HorrorPrototype/Slayer') / f'HP_SLY_{attack}_{index}.wav'
@@ -90,11 +123,12 @@ def build_plugin(source, output):
                 paths = []
             else:
                 rows.append((k, v))
-        form = 0x100080B + j
         descriptors.append(base.record(b'SNDR', form, rows, 93))
+        if not prop.endswith('Descriptor'):
+            continue
         # Keep the original marker IDs reserved for compatibility.
         marker = [(b'EDID', base.z(name + b'Marker')), (b'OBND', bytes(12)), (b'SDSC', base.u(form))]
-        markers.append(base.record(b'SOUN', 0x100080D + j, marker))
+        markers.append(base.record(b'SOUN', form + 2, marker))
     groups[b'SOUN'] = group(b'SOUN', markers)
     groups[b'SNDR'] = group(b'SNDR', descriptors)
     order = b'RACE SOUN ARMO NPC_ IDLE CSTY ARMA SNDR'.split()
@@ -127,11 +161,13 @@ def main():
     scripts = Path(__file__).resolve().parents[1] / 'scripts'
     inc = root / 'Data/Scripts/Source/Base'
     (output / 'Scripts').mkdir()
-    subprocess.run([root / 'Papyrus Compiler/PapyrusCompiler.exe', 'HPProbe866.psc',
-                    f'-i={inc};{scripts}', f'-o={output / "Scripts"}',
-                    f'-f={inc / "Institute_Papyrus_Flags.flg"}'], cwd=scripts, check=True)
-    assert (output / 'Scripts/HPProbe866.pex').read_bytes().startswith(bytes.fromhex('dec057fa03090200'))
-    print('Verified plugin, three animation clips and five WAVs. Compiled HPProbe866.')
+    for name in ('HPProbe866', 'HPVoice'):
+        subprocess.run([root / 'Papyrus Compiler/PapyrusCompiler.exe', name + '.psc',
+                        f'-i={inc};{scripts}', f'-o={output / "Scripts"}',
+                        f'-f={inc / "Institute_Papyrus_Flags.flg"}'], cwd=scripts, check=True)
+        compiled = (output / 'Scripts' / (name + '.pex')).read_bytes()
+        assert compiled.startswith(bytes.fromhex('dec057fa03090200'))
+    print('Verified plugin, three animation clips and fourteen WAVs. Compiled both scripts.')
 
 
 if __name__ == '__main__':
