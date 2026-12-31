@@ -1,0 +1,12 @@
+outputs/
+work/*
+!work/*.py
+__pycache__/
+*.ba2
+*.esm
+*.esp
+*.hkx
+*.nif
+*.blend
+*.glb
+*.mp4
