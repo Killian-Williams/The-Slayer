@@ -10,3 +10,12 @@ __pycache__/
 *.blend
 *.glb
 *.mp4
+*.pex
+*.log
+*.zip
+*.dds
+*.bgsm
+*.odu
+*.wav
+*.json
+*.gif
